@@ -1,0 +1,49 @@
+name: Build APK from zip
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip the project
+        shell: bash
+        run: |
+          set -e
+          zip_file=$(ls ./*.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$zip_file" ]; then
+            echo "::error::Repository-র মূল জায়গায় কোনো .zip ফাইল পাওয়া যায়নি। zip ফাইলটা আপলোড করুন।"
+            exit 1
+          fi
+          echo "Unzipping: $zip_file"
+          tmp_dir=$(mktemp -d)
+          unzip -q -o "$zip_file" -d "$tmp_dir"
+          spec=$(find "$tmp_dir" -name buildozer.spec -not -path '*/__MACOSX/*' | head -n 1)
+          if [ -z "$spec" ]; then
+            echo "::error::zip-এর ভেতরে buildozer.spec পাওয়া যায়নি।"
+            exit 1
+          fi
+          src_dir=$(dirname "$spec")
+          cp -a "$src_dir"/. .
+          echo "Project files:"
+          ls -la
+
+      - name: Build APK with Buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        id: buildozer
+        with:
+          command: buildozer android debug
+          buildozer_version: stable
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-ai-bot-apk
+          path: bin/*.apk
+          if-no-files-found: error
